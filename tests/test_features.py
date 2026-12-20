@@ -212,7 +212,15 @@ def test_preprocessor_outputs_complete_numeric_matrix(synthetic, kind):
     assert len(Xt) == len(X)
     assert not Xt.isna().any().any()
     assert all(pd.api.types.is_numeric_dtype(t) for t in Xt.dtypes)
-    assert {"car_age", "km_per_year", "make", "make_model", "is_electrified"} <= set(Xt.columns)
+    assert {"car_age", "make", "make_model", "is_electrified"} <= set(Xt.columns)
+    expected_numeric = f.NUMERIC_FEATURES_TREE if kind == "tree" else f.NUMERIC_FEATURES_LINEAR
+    assert set(expected_numeric) <= set(Xt.columns)
+
+
+def test_tree_features_exclude_km_per_year():
+    """km_per_year mixes age and mileage, so it would break the monotonic guarantee."""
+    assert "km_per_year" not in f.NUMERIC_FEATURES_TREE
+    assert "km_per_year" in f.NUMERIC_FEATURES_LINEAR
 
 
 def test_preprocessor_handles_unseen_categories(synthetic):

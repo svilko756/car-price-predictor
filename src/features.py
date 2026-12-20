@@ -97,7 +97,13 @@ NEW_FEATURES = [
 # Trees are invariant to monotonic transforms, so they get raw hp/mileage (easier to
 # read in SHAP plots). The linear model gets logs, because log-price is closer to
 # linear in log(hp) and log(mileage).
-NUMERIC_FEATURES_TREE = ["car_age", "km_per_year", "mileage", "hp"]
+#
+# km_per_year is deliberately left out of the tree model: XGBoost has monotonic
+# constraints on car_age and mileage (see train.py), and km_per_year is derived from
+# both, so it could push the price back the "wrong" way (an older car with the same
+# mileage has a lower km_per_year). Without it, the constraints are a hard guarantee:
+# price never rises with age or mileage. It added only ~1% (mean |SHAP|) anyway.
+NUMERIC_FEATURES_TREE = ["car_age", "mileage", "hp"]
 NUMERIC_FEATURES_LINEAR = ["car_age", "km_per_year", "log_mileage", "log_hp"]
 FLAG_FEATURES = ["is_electrified", "is_nearly_new"]
 ONEHOT_FEATURES = ["fuel", "gear", "offerType", "brand_tier"]

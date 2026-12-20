@@ -18,7 +18,7 @@ hides large differences in mileage, power and equipment.
 This project learns those price patterns from **46,405 listings on AutoScout24**, one of
 Europe's largest online car marketplaces, for the **German market** (registrations 2011 to
 2021, collected in 2021). The final XGBoost model predicts a car's asking price with a
-**median error of 8.3%** on cars it has never seen, and a Streamlit app makes it usable
+**median error of 8.4%** on cars it has never seen, and a Streamlit app makes it usable
 by anyone.
 
 ## Key results
@@ -29,13 +29,18 @@ held-out 20% (8,792 cars). Errors are in euros, on the original price scale.
 | Model | MAE (€) | RMSE (€) | R² | Median abs. error | 5-fold CV MAE (€) |
 |---|---:|---:|---:|---:|---:|
 | Ridge regression (baseline) | 2,413 | 5,067 | 0.884 | 11.1% | 2,405 ± 32 |
-| **XGBoost** | **1,682** | **3,339** | **0.950** | **8.3%** | **1,739 ± 27** |
+| **XGBoost** (monotonic) | **1,731** | **3,783** | **0.936** | **8.4%** | **1,809 ± 37** |
 
-- XGBoost cuts the average error by **30%** compared with the linear baseline.
+- XGBoost cuts the average error by **28%** compared with the linear baseline.
 - Cross-validation on the training set and the test score agree closely, so the model is
   not overfitting.
-- Error grows with price but stays roughly proportional to it: XGBoost's MAE is €804 for
-  cars under €10k, €1,605 for €10k–30k and €5,484 above €30k.
+- Error grows with price but stays roughly proportional to it: XGBoost's MAE is €810 for
+  cars under €10k, €1,633 for €10k–30k and €5,788 above €30k.
+- **Monotonic constraints:** the model is constrained so the predicted price can never
+  rise when a car gets older or its mileage goes up. Without them, the price wobbled the
+  wrong way between neighbouring years or mileages, which looks broken in an app. This
+  costs about 4% of cross-validated MAE (€1,739 → €1,809). Also constraining horsepower
+  would have cost 12%, so it is left free.
 
 ## Data cleaning and feature engineering
 
@@ -73,7 +78,7 @@ are set to missing instead of dropping the row.
 | Feature | Definition | Why it helps |
 |---|---|---|
 | `car_age` | 2021 (the scrape year) − registration year | Depreciation; measured against the scrape year so it doesn't drift with today's date |
-| `km_per_year` | mileage / max(age, 1) | Separates lightly used cars from high-mileage fleet cars |
+| `km_per_year` | mileage / max(age, 1) | Separates lightly used cars from high-mileage fleet cars (Ridge only: it mixes age and mileage, so it would break XGBoost's monotonic constraints) |
 | `log_mileage`, `log_hp` | log transforms | Make the relationships closer to linear for the Ridge baseline |
 | `brand_tier` | budget / mainstream / premium / luxury | Fixed market-positioning table, not derived from prices |
 | `is_electrified` | electric or hybrid | EV and hybrid price premium |
@@ -93,15 +98,15 @@ before scoring.
 What the model learned (what-if estimates from the trained model, holding everything else
 constant; these are associations in the listings, not causal effects):
 
-- **Power and age drive the price.** Horsepower and car age are the two strongest features
-  (each shifts the prediction by about ±27% on average), ahead of the specific make and
-  model (±16%) and mileage (±12%).
-- **One year of age costs about as much as 20,000 km.** Across 2,000 test cars, one extra
-  year at the same mileage lowers the predicted price by a median **6.2%**, and an extra
-  10,000 km at the same age by **3.0%**. A typical 2017 VW Golf (116 hp, 12,000 km per year)
-  goes from about €20,200 as a 2021 car to about €7,000 as a 2011 car.
-- **An automatic gearbox adds about 12%.** Switching the same car from manual to automatic
-  raises the predicted price by a median **11.8%**. Fuel type and brand tier add little on
+- **Age and power drive the price.** Car age and horsepower are the two strongest features
+  (each shifts the prediction by about ±25% on average), ahead of the specific make and
+  model (±16%) and mileage (±15%).
+- **One year of age costs about as much as 22,000 km.** Across 2,000 test cars, one extra
+  year at the same mileage lowers the predicted price by a median **6.8%**, and an extra
+  10,000 km at the same age by **3.1%**. A typical 2017 VW Golf (116 hp, 12,000 km per year)
+  goes from about €20,600 as a 2021 car to about €6,900 as a 2011 car.
+- **An automatic gearbox adds about 11%.** Switching the same car from manual to automatic
+  raises the predicted price by a median **11.3%**. Fuel type and brand tier add little on
   top of that, because the make + model encoding already captures most of their effect.
 
 ## Project structure
@@ -114,12 +119,12 @@ car-statistics/
 │   ├── cleaning.py            # stateless cleaning rules + report
 │   ├── features.py            # features, GroupImputer, preprocessing pipeline
 │   └── train.py               # split, Ridge vs. XGBoost, metrics, SHAP, saving
-├── tests/                     # pytest: cleaning, features, app (69 tests)
+├── tests/                     # pytest: cleaning, features, backend, app (145 tests)
 ├── data/
 │   ├── raw/                   # autoscout24.csv goes here (not tracked)
 │   └── processed/             # cleaned CSV, generated (not tracked)
 ├── models/
-│   ├── xgb_car_price_pipeline.joblib   # trained pipeline (3.6 MB)
+│   ├── xgb_car_price_pipeline.joblib   # trained pipeline (2.3 MB)
 │   └── metadata.json          # make/model lists and defaults for the app
 ├── reports/                   # cleaning_report.json, metrics.json
 ├── images/                    # plots and app screenshot

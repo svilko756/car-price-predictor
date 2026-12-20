@@ -73,10 +73,22 @@ TEST_SIZE = 0.20
 CV_FOLDS = 5
 SHAP_SAMPLE_SIZE = 2_000
 
+# Monotonic constraints: the predicted price may never rise when the car gets older
+# or its mileage goes up, all else equal (-1 = non-increasing). Without them, the
+# unconstrained model wobbled the "wrong" way between neighbouring years/mileages,
+# which looks broken in the app's sliders. Measured by 5-fold CV on the training split:
+#   no constraints                      MAE EUR 1,739
+#   age + mileage (chosen)              MAE EUR 1,809  (+4%)
+#   age + mileage + hp                  MAE EUR 1,950  (+12%)
+# hp is left unconstrained: adding it cost three times as much accuracy, and its
+# remaining wobbles mostly occur far outside a model's real hp range (the app warns).
+MONOTONE_CONSTRAINTS = {"car_age": -1, "mileage": -1}
+
 # XGBoost settings: many shallow-ish trees with a small learning rate, row and column
-# subsampling and mild regularisation. A solid default for ~35k rows and 26 features;
+# subsampling and mild regularisation. A solid default for ~35k rows and 25 features;
 # it does not overfit noticeably (CV and test scores agree), so no search is run.
 XGB_PARAMS = dict(
+    monotone_constraints=MONOTONE_CONSTRAINTS,
     n_estimators=1_200,
     learning_rate=0.03,
     max_depth=7,

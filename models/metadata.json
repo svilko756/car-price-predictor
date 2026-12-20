@@ -1,6 +1,6 @@
 {
   "model_name": "XGBoost",
-  "trained_at": "2026-12-20T08:32:14+00:00",
+  "trained_at": "2026-12-20T09:55:23+00:00",
   "reference_year": 2021,
   "n_train": 35167,
   "input_features": [
@@ -19,26 +19,26 @@
     "shap": "0.54.1"
   },
   "test_metrics": {
-    "MAE": 1682.2239250481616,
-    "RMSE": 3339.495923454446,
-    "R2": 0.9497833864188308,
-    "MAPE_%": 10.797452789522973,
-    "MedAPE_%": 8.282386363636363,
+    "MAE": 1731.4641959387352,
+    "RMSE": 3783.374197940902,
+    "R2": 0.9355468448196729,
+    "MAPE_%": 10.918091496988305,
+    "MedAPE_%": 8.417292075470842,
     "MAE_by_price_band": {
-      "<10k": 803.837234642538,
-      "10k-30k": 1605.2597042051684,
-      ">30k": 5484.156891908818
+      "<10k": 809.8368131845248,
+      "10k-30k": 1632.9048268294134,
+      ">30k": 5788.499090955348
     }
   },
   "cv_metrics": {
-    "MAE_mean": 1739.390966796875,
-    "MAE_std": 26.860371835284546,
-    "RMSE_mean": 3853.7880859375,
-    "R2_mean": 0.9392856240272522
+    "MAE_mean": 1808.9150390625,
+    "MAE_std": 37.20768313283885,
+    "RMSE_mean": 4399.334619140625,
+    "R2_mean": 0.9207584857940674
   },
   "prediction_interval_80": {
-    "low_multiplier": 0.8479692242544326,
-    "high_multiplier": 1.1798739047538656
+    "low_multiplier": 0.8453866951052452,
+    "high_multiplier": 1.181346419754699
   },
   "options": {
     "fuel": [
@@ -90,54 +90,54 @@
   },
   "top_features": [
     {
-      "feature": "hp",
-      "label": "Horsepower",
-      "mean_abs_shap": 0.2410355657339096
-    },
-    {
       "feature": "car_age",
       "label": "Car age (years)",
-      "mean_abs_shap": 0.23541302978992462
+      "mean_abs_shap": 0.2293826937675476
+    },
+    {
+      "feature": "hp",
+      "label": "Horsepower",
+      "mean_abs_shap": 0.22554734349250793
     },
     {
       "feature": "make_model",
       "label": "Make + model (target-encoded)",
-      "mean_abs_shap": 0.1453668475151062
+      "mean_abs_shap": 0.14996248483657837
     },
     {
       "feature": "mileage",
       "label": "Mileage (km)",
-      "mean_abs_shap": 0.11254867911338806
+      "mean_abs_shap": 0.13985675573349
     },
     {
       "feature": "make",
       "label": "Make (target-encoded)",
-      "mean_abs_shap": 0.05089894309639931
+      "mean_abs_shap": 0.05664604529738426
     },
     {
       "feature": "gear_Automatic",
       "label": "Gearbox: Automatic",
-      "mean_abs_shap": 0.03892403468489647
+      "mean_abs_shap": 0.045619864016771317
     },
     {
       "feature": "fuel_Diesel",
       "label": "Fuel: Diesel",
-      "mean_abs_shap": 0.014992501586675644
+      "mean_abs_shap": 0.01911010406911373
     },
     {
       "feature": "fuel_Gasoline",
       "label": "Fuel: Gasoline",
-      "mean_abs_shap": 0.01286183763295412
+      "mean_abs_shap": 0.012203329242765903
     },
     {
-      "feature": "km_per_year",
-      "label": "Km per year",
-      "mean_abs_shap": 0.01055535115301609
+      "feature": "brand_tier_budget",
+      "label": "Tier: budget",
+      "mean_abs_shap": 0.006759495474398136
     },
     {
       "feature": "brand_tier_premium",
       "label": "Tier: premium",
-      "mean_abs_shap": 0.008489547297358513
+      "mean_abs_shap": 0.006574511062353849
     }
   ],
   "makes": {

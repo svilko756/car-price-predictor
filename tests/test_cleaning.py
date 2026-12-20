@@ -1,0 +1,178 @@
+"""Tests for src/cleaning.py: each rule on tiny hand-made frames, plus the real file."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src import cleaning as c
+from src.config import RAW_DATA_PATH, REFERENCE_YEAR
+
+BASE_ROW = {
+    "mileage": 80_000,
+    "make": "Volkswagen",
+    "model": "Golf",
+    "fuel": "Gasoline",
+    "gear": "Manual",
+    "offerType": "Used",
+    "price": 12_000,
+    "hp": 110.0,
+    "year": 2016,
+}
+
+
+def make_df(*overrides: dict) -> pd.DataFrame:
+    """One row per override dict, each starting from a valid BASE_ROW."""
+    return pd.DataFrame([{**BASE_ROW, **o} for o in overrides])[c.EXPECTED_COLUMNS]
+
+
+# ---------------------------------------------------------------- standardisation
+def test_whitespace_is_trimmed_and_collapsed():
+    out = c.standardize_text(make_df({"make": "  Volkswagen ", "model": "Golf   Plus"}))
+    assert out.loc[0, "make"] == "Volkswagen"
+    assert out.loc[0, "model"] == "Golf Plus"
+
+
+def test_case_variants_map_to_most_frequent_spelling():
+    df = make_df(*[{"model": "Punto Evo"}] * 3, {"model": "Punto EVO"})
+    out = c.standardize_text(df)
+    assert set(out["model"]) == {"Punto Evo"}
+
+
+def test_brand_casing_is_not_mangled():
+    out = c.standardize_text(make_df({"make": "BMW"}, {"make": "smart"}, {"make": "MINI"}))
+    assert list(out["make"]) == ["BMW", "smart", "MINI"]
+
+
+def test_fuel_placeholder_becomes_nan_and_labels_are_mapped():
+    df = make_df(
+        {"fuel": "-/- (Fuel)"},
+        {"fuel": "Electric/Gasoline"},
+        {"fuel": "Electric/Diesel"},
+        {"fuel": "Hydrogen"},
+        {"fuel": "Diesel"},
+    )
+    out = c.standardize_text(df)
+    assert pd.isna(out.loc[0, "fuel"])
+    assert list(out["fuel"][1:]) == ["Hybrid-Petrol", "Hybrid-Diesel", "Other", "Diesel"]
+
+
+def test_semi_automatic_maps_to_automatic():
+    out = c.standardize_text(make_df({"gear": "Semi-automatic"}))
+    assert out.loc[0, "gear"] == "Automatic"
+
+
+def test_missing_model_becomes_unknown_but_gear_stays_nan():
+    out = c.standardize_text(make_df({"model": np.nan, "gear": np.nan}))
+    assert out.loc[0, "model"] == c.UNKNOWN_MODEL
+    assert pd.isna(out.loc[0, "gear"])
+
+
+# ---------------------------------------------------------------- drop rules
+def test_exact_duplicates_keep_first_occurrence():
+    df = make_df({}, {}, {"price": 13_000})
+    assert c.is_duplicate(df).tolist() == [False, True, False]
+
+
+def test_duplicates_are_detected_after_standardisation():
+    df, _ = c.clean(make_df({"make": "Volkswagen"}, {"make": " Volkswagen  "}))
+    assert len(df) == 1
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"make": "Trailer-Anhänger"},
+        {"make": "Others"},
+        {"make": "Microcar", "model": "M.Go", "hp": 8.0},
+        {"make": "Renault", "model": "Twizy", "hp": 17.0},
+        {"offerType": "New"},
+    ],
+)
+def test_out_of_scope_rows_are_flagged(override):
+    assert c.is_out_of_scope(make_df(override)).iloc[0]
+
+
+def test_regular_renault_is_in_scope():
+    assert not c.is_out_of_scope(make_df({"make": "Renault", "model": "Clio"})).iloc[0]
+
+
+@pytest.mark.parametrize(
+    "price,dropped",
+    [(999, True), (c.MIN_PRICE, False), (c.MAX_PRICE, False), (c.MAX_PRICE + 1, True), (np.nan, True)],
+)
+def test_price_bounds_are_inclusive(price, dropped):
+    assert c.is_invalid_price(make_df({"price": price})).iloc[0] == dropped
+
+
+def test_future_year_is_invalid():
+    df = make_df({"year": REFERENCE_YEAR}, {"year": REFERENCE_YEAR + 1}, {"year": 1985})
+    assert c.is_invalid_year(df).tolist() == [False, True, True]
+
+
+def test_mileage_bounds():
+    df = make_df({"mileage": 0}, {"mileage": c.MAX_MILEAGE}, {"mileage": 999_999}, {"mileage": -5})
+    assert c.is_invalid_mileage(df).tolist() == [False, False, True, True]
+
+
+def test_km_per_year_rule_floors_age_at_one():
+    df = make_df(
+        {"year": REFERENCE_YEAR, "mileage": 59_000},  # treated as 1 year old -> fine
+        {"year": REFERENCE_YEAR, "mileage": 70_000},  # 70k km in < 1 year -> drop
+        {"year": REFERENCE_YEAR - 5, "mileage": 250_000},  # 50k km/yr -> fine
+    )
+    assert c.is_implausible_km_per_year(df).tolist() == [False, True, False]
+
+
+def test_low_mileage_rule_only_hits_old_used_cars():
+    df = make_df(
+        {"offerType": "Used", "year": REFERENCE_YEAR - 5, "mileage": 50},  # drop
+        {"offerType": "Used", "year": REFERENCE_YEAR - 1, "mileage": 50},  # young -> keep
+        {"offerType": "Pre-registered", "year": REFERENCE_YEAR - 5, "mileage": 0},  # keep
+        {"offerType": "Used", "year": REFERENCE_YEAR - 5, "mileage": 1_000},  # keep
+    )
+    assert c.is_used_with_implausibly_low_mileage(df).tolist() == [True, False, False, False]
+
+
+# ---------------------------------------------------------------- null-out rules
+def test_implausible_hp_is_nulled_not_dropped():
+    df = make_df({"hp": 1.0}, {"hp": 110.0}, {"hp": np.nan}, {"hp": 5_000.0})
+    out = c.null_implausible_hp(df)
+    assert len(out) == 4
+    assert out["hp"].isna().tolist() == [True, False, True, True]
+
+
+def test_missing_hp_is_not_imputed():
+    df, _ = c.clean(make_df({"hp": np.nan}, {"hp": 150.0, "price": 20_000}))
+    assert df["hp"].isna().sum() == 1
+
+
+# ---------------------------------------------------------------- end to end
+def test_report_counts_add_up():
+    df = make_df({}, {}, {"price": 50}, {"mileage": 900_000}, {"make": "Others"})
+    out, report = c.clean(df)
+    assert report.rows_before == 5
+    assert report.rows_after == len(out) == 1
+    assert sum(r.rows_dropped for r in report.drop_rules) == 4
+
+
+def test_clean_is_idempotent():
+    once, _ = c.clean(make_df({}, {}, {"price": 50}, {"hp": 2.0, "price": 9_000}))
+    twice, report = c.clean(once)
+    pd.testing.assert_frame_equal(once, twice)
+    assert all(r.rows_dropped == 0 for r in report.drop_rules)
+
+
+@pytest.mark.skipif(not RAW_DATA_PATH.exists(), reason="raw dataset not present")
+def test_real_dataset_invariants():
+    df, report = c.clean(c.load_raw())
+    assert 0.9 * report.rows_before < len(df) < report.rows_before
+    assert not df.duplicated().any()
+    assert df["price"].between(c.MIN_PRICE, c.MAX_PRICE).all()
+    assert df["year"].between(c.MIN_YEAR, c.MAX_YEAR).all()
+    assert df["mileage"].between(0, c.MAX_MILEAGE).all()
+    assert df["hp"].dropna().between(c.MIN_PLAUSIBLE_HP, c.MAX_PLAUSIBLE_HP).all()
+    assert df["model"].notna().all()
+    assert not df["make"].isin(c.NON_CAR_MAKES | c.QUADRICYCLE_MAKES).any()
+    assert set(df["fuel"].dropna()) <= {
+        "Gasoline", "Diesel", "Hybrid-Petrol", "Hybrid-Diesel", "Electric", "LPG", "CNG", "Other"
+    }

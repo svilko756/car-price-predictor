@@ -45,6 +45,9 @@ from sklearn.utils.validation import check_is_fitted
 from src.config import RANDOM_STATE, REFERENCE_YEAR
 
 TARGET = "price"
+# The raw columns a caller (train.py, the Streamlit app) must provide; everything else
+# is derived inside the pipeline.
+INPUT_FEATURES = ["mileage", "make", "model", "fuel", "gear", "offerType", "hp", "year"]
 
 # --------------------------------------------------------------------------------------
 # Brand tiers: a fixed domain mapping (market positioning), NOT derived from prices in

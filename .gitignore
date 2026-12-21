@@ -30,7 +30,9 @@ data/processed/*
 # --- Streamlit ---
 .streamlit/secrets.toml
 
-# --- OS / editors ---
+# --- OS / editors / local archives ---
 .DS_Store
+__MACOSX/
+*.zip
 .idea/
 .vscode/

@@ -1,17 +1,18 @@
 {
-  "n_train": 35167,
-  "n_test": 8792,
+  "n_train": 3165,
+  "n_test": 792,
   "selected_model": "XGBoost",
-  "ridge_alpha": 31.622776601683793,
+  "ridge_alpha": 5.623413251903491,
   "xgb_params": {
     "monotone_constraints": {
       "car_age": -1,
-      "mileage": -1
+      "mileage": -1,
+      "hp": 1
     },
-    "n_estimators": 1200,
+    "n_estimators": 800,
     "learning_rate": 0.03,
-    "max_depth": 7,
-    "min_child_weight": 3,
+    "max_depth": 5,
+    "min_child_weight": 5,
     "subsample": 0.8,
     "colsample_bytree": 0.8,
     "reg_lambda": 1.0,
@@ -21,41 +22,41 @@
   },
   "cv": {
     "Ridge": {
-      "MAE_mean": 2404.5050396882557,
-      "MAE_std": 31.696534496305627,
-      "RMSE_mean": 5567.622507047643,
-      "R2_mean": 0.8734332724778422
+      "MAE_mean": 4419.442803559388,
+      "MAE_std": 214.49484776401846,
+      "RMSE_mean": 8983.435199379888,
+      "R2_mean": 0.7546161317656166
     },
     "XGBoost": {
-      "MAE_mean": 1808.9150390625,
-      "MAE_std": 37.20768313283885,
-      "RMSE_mean": 4399.334619140625,
-      "R2_mean": 0.9207584857940674
+      "MAE_mean": 4081.685302734375,
+      "MAE_std": 277.7138981704931,
+      "RMSE_mean": 8348.3927734375,
+      "R2_mean": 0.7886751055717468
     }
   },
   "test": {
     "Ridge": {
-      "MAE": 2413.351224127054,
-      "RMSE": 5067.44522356012,
-      "R2": 0.8843718139278327,
-      "MAPE_%": 14.239575903558038,
-      "MedAPE_%": 11.059010561511155,
+      "MAE": 4403.787032412832,
+      "RMSE": 9415.34103948582,
+      "R2": 0.7580836303147006,
+      "MAPE_%": 25.842191997160096,
+      "MedAPE_%": 18.12143901195005,
       "MAE_by_price_band": {
-        "<10k": 988.4662080266396,
-        "10k-30k": 2188.6751290421407,
-        ">30k": 8961.605977894189
+        "<10k": 1188.2563516148493,
+        "10k-30k": 4197.181770705764,
+        ">30k": 12834.169330165654
       }
     },
     "XGBoost": {
-      "MAE": 1731.4641959387352,
-      "RMSE": 3783.374197940902,
-      "R2": 0.9355468448196729,
-      "MAPE_%": 10.918091496988305,
-      "MedAPE_%": 8.417292075470842,
+      "MAE": 4312.970266322897,
+      "RMSE": 9524.1513673655,
+      "R2": 0.7524598078792767,
+      "MAPE_%": 25.385917560461564,
+      "MedAPE_%": 17.914858704670067,
       "MAE_by_price_band": {
-        "<10k": 809.8368131845248,
-        "10k-30k": 1632.9048268294134,
-        ">30k": 5788.499090955348
+        "<10k": 1195.0201971871513,
+        "10k-30k": 3996.428106689453,
+        ">30k": 12760.946106854608
       }
     }
   },
@@ -63,152 +64,110 @@
     {
       "feature": "car_age",
       "label": "Car age (years)",
-      "mean_abs_shap": 0.2293826937675476,
-      "approx_price_effect_%": 25.78233528137207
+      "mean_abs_shap": 0.5242544412612915,
+      "approx_price_effect_%": 68.9198989868164
     },
     {
       "feature": "hp",
       "label": "Horsepower",
-      "mean_abs_shap": 0.22554734349250793,
-      "approx_price_effect_%": 25.30083656311035
-    },
-    {
-      "feature": "make_model",
-      "label": "Make + model (target-encoded)",
-      "mean_abs_shap": 0.14996248483657837,
-      "approx_price_effect_%": 16.179061889648438
+      "mean_abs_shap": 0.3142663836479187,
+      "approx_price_effect_%": 36.925445556640625
     },
     {
       "feature": "mileage",
       "label": "Mileage (km)",
-      "mean_abs_shap": 0.13985675573349,
-      "approx_price_effect_%": 15.010905265808105
+      "mean_abs_shap": 0.1227482482790947,
+      "approx_price_effect_%": 13.05997371673584
+    },
+    {
+      "feature": "make_model",
+      "label": "Make + model (target-encoded)",
+      "mean_abs_shap": 0.09865184873342514,
+      "approx_price_effect_%": 10.368204116821289
     },
     {
       "feature": "make",
       "label": "Make (target-encoded)",
-      "mean_abs_shap": 0.05664604529738426,
-      "approx_price_effect_%": 5.828118324279785
-    },
-    {
-      "feature": "gear_Automatic",
-      "label": "Gearbox: Automatic",
-      "mean_abs_shap": 0.045619864016771317,
-      "approx_price_effect_%": 4.66763973236084
+      "mean_abs_shap": 0.06590906530618668,
+      "approx_price_effect_%": 6.812953948974609
     },
     {
       "feature": "fuel_Diesel",
       "label": "Fuel: Diesel",
-      "mean_abs_shap": 0.01911010406911373,
-      "approx_price_effect_%": 1.9293904304504395
-    },
-    {
-      "feature": "fuel_Gasoline",
-      "label": "Fuel: Gasoline",
-      "mean_abs_shap": 0.012203329242765903,
-      "approx_price_effect_%": 1.2278079986572266
-    },
-    {
-      "feature": "brand_tier_budget",
-      "label": "Tier: budget",
-      "mean_abs_shap": 0.006759495474398136,
-      "approx_price_effect_%": 0.6782412528991699
-    },
-    {
-      "feature": "brand_tier_premium",
-      "label": "Tier: premium",
-      "mean_abs_shap": 0.006574511062353849,
-      "approx_price_effect_%": 0.6596207618713379
-    },
-    {
-      "feature": "brand_tier_mainstream",
-      "label": "Tier: mainstream",
-      "mean_abs_shap": 0.005791865289211273,
-      "approx_price_effect_%": 0.5808711051940918
+      "mean_abs_shap": 0.0443604439496994,
+      "approx_price_effect_%": 4.535913467407227
     },
     {
       "feature": "gear_Manual",
       "label": "Gearbox: Manual",
-      "mean_abs_shap": 0.003481147112324834,
-      "approx_price_effect_%": 0.3487229347229004
+      "mean_abs_shap": 0.04317116364836693,
+      "approx_price_effect_%": 4.411661624908447
     },
     {
-      "feature": "offerType_Demonstration",
-      "label": "Offer: Demonstration",
-      "mean_abs_shap": 0.003359290538355708,
-      "approx_price_effect_%": 0.33649206161499023
+      "feature": "gear_Automatic",
+      "label": "Gearbox: Automatic",
+      "mean_abs_shap": 0.04164648428559303,
+      "approx_price_effect_%": 4.252588748931885
     },
     {
-      "feature": "is_nearly_new",
-      "label": "Nearly new (pre-reg., demo, employee)",
-      "mean_abs_shap": 0.00319278403185308,
-      "approx_price_effect_%": 0.3197908401489258
+      "feature": "brand_tier_mainstream",
+      "label": "Tier: mainstream",
+      "mean_abs_shap": 0.018580878153443336,
+      "approx_price_effect_%": 1.875460147857666
     },
     {
-      "feature": "brand_tier_luxury",
-      "label": "Tier: luxury",
-      "mean_abs_shap": 0.0015025357715785503,
-      "approx_price_effect_%": 0.15037059783935547
-    },
-    {
-      "feature": "offerType_Pre-registered",
-      "label": "Offer: Pre-registered",
-      "mean_abs_shap": 0.0012475649127736688,
-      "approx_price_effect_%": 0.12483596801757812
+      "feature": "fuel_Gasoline",
+      "label": "Fuel: Gasoline",
+      "mean_abs_shap": 0.015844307839870453,
+      "approx_price_effect_%": 1.5970468521118164
     },
     {
       "feature": "fuel_Electric",
       "label": "Fuel: Electric",
-      "mean_abs_shap": 0.0009466828778386116,
-      "approx_price_effect_%": 0.0947117805480957
+      "mean_abs_shap": 0.01334465853869915,
+      "approx_price_effect_%": 1.3434052467346191
     },
     {
-      "feature": "offerType_Employee's car",
-      "label": "Offer: Employee's car",
-      "mean_abs_shap": 0.0006263320101425052,
-      "approx_price_effect_%": 0.06265640258789062
+      "feature": "brand_tier_luxury",
+      "label": "Tier: luxury",
+      "mean_abs_shap": 0.009823539294302464,
+      "approx_price_effect_%": 0.9871959686279297
+    },
+    {
+      "feature": "brand_tier_premium",
+      "label": "Tier: premium",
+      "mean_abs_shap": 0.00590294785797596,
+      "approx_price_effect_%": 0.592041015625
     },
     {
       "feature": "is_electrified",
       "label": "Electric / hybrid",
-      "mean_abs_shap": 0.0005635300767607987,
-      "approx_price_effect_%": 0.05637407302856445
+      "mean_abs_shap": 0.004742858465760946,
+      "approx_price_effect_%": 0.4754066467285156
     },
     {
-      "feature": "offerType_Used",
-      "label": "Offer: Used",
-      "mean_abs_shap": 0.0005436405190266669,
-      "approx_price_effect_%": 0.054383277893066406
+      "feature": "brand_tier_budget",
+      "label": "Tier: budget",
+      "mean_abs_shap": 0.0036180566530674696,
+      "approx_price_effect_%": 0.3624558448791504
     },
     {
-      "feature": "fuel_Hybrid-Petrol",
-      "label": "Fuel: Hybrid-Petrol",
-      "mean_abs_shap": 0.00047811484546400607,
-      "approx_price_effect_%": 0.04782676696777344
-    },
-    {
-      "feature": "fuel_Other",
-      "label": "Fuel: Other",
-      "mean_abs_shap": 0.00026734755374491215,
-      "approx_price_effect_%": 0.026738643646240234
-    },
-    {
-      "feature": "fuel_Hybrid-Diesel",
-      "label": "Fuel: Hybrid-Diesel",
-      "mean_abs_shap": 0.00016714441881049424,
-      "approx_price_effect_%": 0.01671314239501953
+      "feature": "fuel_Hybrid",
+      "label": "Fuel: Hybrid",
+      "mean_abs_shap": 0.0010034069418907166,
+      "approx_price_effect_%": 0.10038614273071289
     },
     {
       "feature": "fuel_LPG",
       "label": "Fuel: LPG",
-      "mean_abs_shap": 9.419702837476507e-05,
-      "approx_price_effect_%": 0.009417533874511719
+      "mean_abs_shap": 0.0006833681836724281,
+      "approx_price_effect_%": 0.06835460662841797
     },
     {
-      "feature": "fuel_CNG",
-      "label": "Fuel: CNG",
-      "mean_abs_shap": 9.06422283151187e-05,
-      "approx_price_effect_%": 0.009059906005859375
+      "feature": "fuel_Plug-in Hybrid",
+      "label": "Fuel: Plug-in Hybrid",
+      "mean_abs_shap": 0.0004298454732634127,
+      "approx_price_effect_%": 0.0429987907409668
     }
   ]
 }

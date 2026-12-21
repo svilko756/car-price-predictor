@@ -16,7 +16,6 @@ BASE_ROW = {
     "model": "Golf",
     "fuel": "Gasoline",
     "gear": "Manual",
-    "offerType": "Used",
     "price": 12_000,
     "hp": 110.0,
     "year": 2016,
@@ -27,16 +26,16 @@ def make_df(*overrides: dict) -> pd.DataFrame:
     return pd.DataFrame([{**BASE_ROW, **o} for o in overrides])
 
 
-# ======================================================================== row features
 def test_car_age_uses_reference_year_and_never_goes_negative():
-    years = pd.Series([REFERENCE_YEAR, REFERENCE_YEAR - 10, REFERENCE_YEAR + 1])
-    assert f.car_age(years).tolist() == [0, 10, 0]
+    assert REFERENCE_YEAR == 2026
+    years = pd.Series([2026, 2016, 2000, 2027])
+    assert f.car_age(years).tolist() == [0, 10, 26, 0]
 
 
 def test_km_per_year_with_age_zero_does_not_divide_by_zero():
     out = f.add_features(make_df({"year": REFERENCE_YEAR, "mileage": 15_000}))
     assert out.loc[0, "car_age"] == 0
-    assert out.loc[0, "km_per_year"] == 15_000  # age floored at 1
+    assert out.loc[0, "km_per_year"] == 15_000
     assert np.isfinite(out["km_per_year"]).all()
 
 
@@ -62,9 +61,10 @@ def test_missing_hp_propagates_as_nan_without_error():
         ("Dacia", "budget"),
         ("Volkswagen", "mainstream"),
         ("BMW", "premium"),
-        ("Land", "premium"),  # dataset spelling of Land Rover
+        ("Land Rover", "premium"),
         ("Porsche", "luxury"),
-        ("Aston", "luxury"),  # dataset spelling of Aston Martin
+        ("Aston Martin", "luxury"),
+        ("BYD", "mainstream"),
         ("SomeNewBrand", f.DEFAULT_TIER),
     ],
 )
@@ -78,16 +78,10 @@ def test_no_make_is_listed_in_two_tiers():
 
 
 def test_is_electrified_keeps_unknown_fuel_as_nan():
-    fuels = pd.Series(["Electric", "Hybrid-Petrol", "Diesel", np.nan], dtype="str")
+    fuels = pd.Series(["Electric", "Hybrid", "Plug-in Hybrid", "Diesel", "LPG", np.nan], dtype="str")
     out = f.is_electrified(fuels)
-    assert out.iloc[:3].tolist() == [1.0, 1.0, 0.0]
-    assert pd.isna(out.iloc[3])
-
-
-def test_is_nearly_new():
-    df = make_df({"offerType": "Used"}, {"offerType": "Pre-registered"},
-                 {"offerType": "Demonstration"}, {"offerType": "Employee's car"})
-    assert f.add_features(df)["is_nearly_new"].tolist() == [0, 1, 1, 1]
+    assert out.iloc[:5].tolist() == [1.0, 1.0, 1.0, 0.0, 0.0]
+    assert pd.isna(out.iloc[5])
 
 
 def test_make_model_disambiguates_shared_model_names():
@@ -106,15 +100,13 @@ def test_add_features_does_not_mutate_input_and_keeps_rows():
 
 
 def test_row_features_do_not_depend_on_other_rows():
-    """The leakage-free guarantee: a row's features are the same alone or in a batch."""
-    batch = make_df({}, {"year": 2012, "mileage": 200_000, "make": "Porsche"}, {"hp": np.nan})
+    batch = make_df({}, {"year": 2005, "mileage": 300_000, "make": "Porsche"}, {"hp": np.nan})
     together = f.add_features(batch)
     for i in range(len(batch)):
         alone = f.add_features(batch.iloc[[i]])
         pd.testing.assert_frame_equal(alone, together.iloc[[i]])
 
 
-# ======================================================================== GroupImputer
 @pytest.fixture
 def train_df():
     return make_df(
@@ -130,18 +122,18 @@ def train_df():
 def test_imputer_uses_make_model_median_first(train_df):
     imp = f.GroupImputer(columns=["hp"]).fit(train_df)
     out = imp.transform(make_df({"make": "VW", "model": "Golf", "hp": np.nan}))
-    assert out.loc[0, "hp"] == 120.0  # median of 100, 120, 300
+    assert out.loc[0, "hp"] == 120.0
 
 
 def test_imputer_falls_back_to_make_then_global(train_df):
     imp = f.GroupImputer(columns=["hp"]).fit(train_df)
     test = make_df(
-        {"make": "VW", "model": "Passat", "hp": np.nan},  # unseen model -> VW median
-        {"make": "Tesla", "model": "Model 3", "hp": np.nan},  # unseen make -> global
+        {"make": "VW", "model": "Passat", "hp": np.nan},
+        {"make": "Tesla", "model": "Model 3", "hp": np.nan},
     )
     out = imp.transform(test)
-    assert out.loc[0, "hp"] == 110.0  # median of VW: 70, 100, 120, 300
-    assert out.loc[1, "hp"] == 150.0  # global median of all six
+    assert out.loc[0, "hp"] == 110.0
+    assert out.loc[1, "hp"] == 150.0
 
 
 def test_imputer_categorical_mode(train_df):
@@ -160,7 +152,7 @@ def test_imputer_mode_ties_are_broken_alphabetically():
 def test_imputer_min_group_size_skips_tiny_groups(train_df):
     imp = f.GroupImputer(columns=["hp"], min_group_size=2).fit(train_df)
     out = imp.transform(make_df({"make": "VW", "model": "Polo", "hp": np.nan}))
-    assert out.loc[0, "hp"] == 110.0  # Polo has 1 row -> falls back to VW median
+    assert out.loc[0, "hp"] == 110.0
 
 
 def test_imputer_never_touches_observed_values(train_df):
@@ -169,11 +161,19 @@ def test_imputer_never_touches_observed_values(train_df):
 
 
 def test_imputer_learns_only_from_fit_data(train_df):
-    """No leakage: test rows, however extreme, never change the filled values."""
     imp = f.GroupImputer(columns=["hp"]).fit(train_df)
     test = make_df({"make": "VW", "model": "Golf", "hp": np.nan},
                    {"make": "VW", "model": "Golf", "hp": 9_999.0})
     assert imp.transform(test).loc[0, "hp"] == 120.0
+
+
+def test_imputer_restores_training_column_order(train_df):
+    imp = f.GroupImputer(columns=["hp"]).fit(train_df)
+    shuffled = train_df[list(reversed(train_df.columns))]
+    out = imp.transform(shuffled)
+    assert list(out.columns) == list(train_df.columns)
+    with pytest.raises(KeyError):
+        imp.transform(train_df.drop(columns="year"))
 
 
 def test_imputer_is_sklearn_compatible(train_df):
@@ -183,7 +183,6 @@ def test_imputer_is_sklearn_compatible(train_df):
         imp.transform(train_df)
 
 
-# ======================================================================== preprocessor
 @pytest.fixture
 def synthetic():
     rng = np.random.default_rng(RANDOM_STATE)
@@ -194,9 +193,8 @@ def synthetic():
         "model": rng.choice(["A", "B"], n),
         "fuel": rng.choice(["Gasoline", "Diesel", "Electric"], n),
         "gear": rng.choice(["Manual", "Automatic"], n),
-        "offerType": rng.choice(["Used", "Pre-registered"], n),
         "hp": rng.uniform(60, 300, n),
-        "year": rng.integers(2011, 2022, n),
+        "year": rng.integers(2000, 2027, n),
     })
     df.loc[::7, "hp"] = np.nan
     df.loc[::11, "gear"] = np.nan
@@ -218,7 +216,6 @@ def test_preprocessor_outputs_complete_numeric_matrix(synthetic, kind):
 
 
 def test_tree_features_exclude_km_per_year():
-    """km_per_year mixes age and mileage, so it would break the monotonic guarantee."""
     assert "km_per_year" not in f.NUMERIC_FEATURES_TREE
     assert "km_per_year" in f.NUMERIC_FEATURES_LINEAR
 

@@ -1,0 +1,6 @@
+# Everything for local work: the app, plus scraping, training and tests.
+-r requirements.txt
+beautifulsoup4==4.15.0  # src/scraper.py
+matplotlib==3.11.2  # src/train.py charts
+pytest==9.2.0
+shap==0.54.1  # src/train.py explanations

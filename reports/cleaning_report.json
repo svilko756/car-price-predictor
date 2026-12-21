@@ -1,61 +1,61 @@
 {
-  "rows_before": 46405,
-  "rows_after": 43959,
+  "rows_before": 4197,
+  "rows_after": 3957,
   "drop_rules": [
     {
       "rule": "exact_duplicates",
-      "rows_dropped": 2140,
-      "rows_remaining": 44265
+      "rows_dropped": 10,
+      "rows_remaining": 4187
     },
     {
-      "rule": "out_of_scope (non-car, quadricycle, 'New')",
-      "rows_dropped": 92,
-      "rows_remaining": 44173
+      "rule": "out_of_scope (no real make, quadricycle)",
+      "rows_dropped": 1,
+      "rows_remaining": 4186
     },
     {
-      "rule": "price outside EUR 1,000-200,000",
-      "rows_dropped": 48,
-      "rows_remaining": 44125
+      "rule": "price outside EUR 500-200,000",
+      "rows_dropped": 49,
+      "rows_remaining": 4137
     },
     {
-      "rule": "year outside 1990-2021",
-      "rows_dropped": 0,
-      "rows_remaining": 44125
+      "rule": "year outside 2000-2026",
+      "rows_dropped": 105,
+      "rows_remaining": 4032
     },
     {
       "rule": "mileage outside 0-500,000 km",
-      "rows_dropped": 10,
-      "rows_remaining": 44115
+      "rows_dropped": 23,
+      "rows_remaining": 4009
     },
     {
       "rule": "over 60,000 km per year",
-      "rows_dropped": 117,
-      "rows_remaining": 43998
+      "rows_dropped": 38,
+      "rows_remaining": 3971
     },
     {
-      "rule": "'Used', 3+ years old, under 1,000 km",
-      "rows_dropped": 39,
-      "rows_remaining": 43959
+      "rule": "3+ years old, under 1,000 km",
+      "rows_dropped": 14,
+      "rows_remaining": 3957
     }
   ],
   "values_set_to_nan": {
-    "fuel_placeholder": 26,
-    "hp_implausible": 6
+    "hp_implausible": 4
   },
   "labels_relabelled": {
-    "fuel": 1270,
-    "gear": 56,
-    "model_missing_to_unknown": 143
+    "make": 376,
+    "fuel": 0,
+    "gear": 4,
+    "model_missing_to_unknown": 1,
+    "price_bgn_to_eur": 0
   },
   "missing_after": {
     "mileage": 0,
     "make": 0,
     "model": 0,
-    "fuel": 21,
-    "gear": 150,
-    "offerType": 0,
+    "fuel": 0,
+    "gear": 0,
     "price": 0,
-    "hp": 25,
+    "hp": 344,
     "year": 0
   }
 }

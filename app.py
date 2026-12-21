@@ -1,20 +1,8 @@
-"""Streamlit app: interactive used-car price predictor.
-
-Run from the project root:
-    .venv/bin/streamlit run app.py
-
-How train/serving skew is prevented
------------------------------------
-The saved pipeline contains every preprocessing step used in training: the group
-imputer, ``src.features.add_features`` (via FeatureBuilder), the encoders and the
-model. The app therefore sends ``pipeline.predict`` exactly the raw columns training
-used (``INPUT_FEATURES``, same dtypes), and the pipeline runs the identical feature
-code. Calling ``add_features`` before ``predict`` would build features twice, so the
-app calls it separately only to display the engineered values.
-"""
+"""Streamlit app: interactive used-car price predictor."""
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 
@@ -23,7 +11,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src.cleaning import MAX_KM_PER_YEAR, MAX_MILEAGE, MIN_PLAUSIBLE_HP, UNKNOWN_MODEL
+from src.cleaning import MAX_KM_PER_YEAR, MAX_MILEAGE, MAX_YEAR, MIN_PLAUSIBLE_HP, MIN_YEAR, UNKNOWN_MODEL
 from src.config import (
     ACTUAL_VS_PREDICTED_PATH,
     METADATA_PATH,
@@ -33,27 +21,30 @@ from src.config import (
     SHAP_SUMMARY_PATH,
 )
 from src.features import INPUT_FEATURES, add_features
+from src.images import fetch_real_car_photo
+from src.photo_loader import PENDING, READY, PhotoLoader
 
 DEFAULT_MAKE = "Volkswagen"
-TYPICAL_KM_PER_YEAR = 12_000  # used only to pre-fill a sensible mileage
-THIN_DATA_LISTINGS = 10  # fewer training listings than this -> show a caution
-OFFER_LABELS = {
-    "Used": "Used",
-    "Pre-registered": "Pre-registered (Tageszulassung)",
-    "Demonstration": "Demonstration car",
-    "Employee's car": "Employee's car (Jahreswagen)",
-}
+TYPICAL_KM_PER_YEAR = 15_000
+THIN_DATA_LISTINGS = 10
 BAND_LABELS = {"<10k": "under €10,000", "10k-30k": "€10,000–30,000", ">30k": "over €30,000"}
+
+PHOTO_REFRESH_S = 1
+
+HISTORY_KEY = "history"
+HISTORY_LIMIT = 10
+HISTORY_SPEC_COLUMNS = ("Make", "Model", "Year", "Mileage (km)", "Power (hp)", "Fuel", "Transmission")
+# After "Clear History", the car on screen is not re-added until it changes.
+HISTORY_SKIP_KEY = "history_skip_car"
+
 INPUT_DTYPES = {
     "mileage": "int64", "year": "int64", "hp": "float64",
-    "make": "str", "model": "str", "fuel": "str", "gear": "str", "offerType": "str",
+    "make": "str", "model": "str", "fuel": "str", "gear": "str",
 }
 
 
-# ======================================================================== loading
 @st.cache_resource(show_spinner="Loading model ...")
 def load_pipeline(path: str = str(MODEL_PATH)):
-    """The fitted pipeline: raw car attributes in, price in EUR out (one shared copy)."""
     return joblib.load(path)
 
 
@@ -62,13 +53,8 @@ def load_json(path: str) -> dict:
     return json.loads(Path(path).read_text())
 
 
-# ======================================================================== prediction helpers
 def build_input_frame(car: dict) -> pd.DataFrame:
-    """One-row DataFrame with exactly the raw columns and dtypes used in training.
-
-    Missing optional values (``None`` for hp, fuel or gear) are allowed; the pipeline
-    imputes them from training-set statistics, exactly as during evaluation.
-    """
+    """One-row DataFrame with exactly the raw columns and dtypes used in training."""
     unknown = set(car) - set(INPUT_FEATURES)
     if unknown:
         raise ValueError(f"Unexpected inputs: {sorted(unknown)}")
@@ -77,7 +63,6 @@ def build_input_frame(car: dict) -> pd.DataFrame:
 
 
 def predict_price(pipeline, car: dict) -> float:
-    """Predicted asking price in EUR for one car."""
     return float(pipeline.predict(build_input_frame(car))[0])
 
 
@@ -96,7 +81,6 @@ def band_mae(metadata: dict, price: float) -> tuple[str, float]:
 
 
 def input_warnings(car: dict, model_info: dict) -> list[str]:
-    """Plain-language cautions when the inputs are outside what the model has seen."""
     notes = []
     age = max(REFERENCE_YEAR - car["year"], 1)
     if car["mileage"] / age > MAX_KM_PER_YEAR:
@@ -124,7 +108,112 @@ def euro(value: float) -> str:
     return f"€{value:,.0f}"
 
 
-# ======================================================================== UI helpers
+def car_name(car: dict) -> str:
+    """'Volkswagen Golf', or just the make when the model is unknown."""
+    return car["make"] if car["model"] == UNKNOWN_MODEL else f"{car['make']} {car['model']}"
+
+
+@st.cache_resource
+def photo_loader() -> PhotoLoader:
+    """Shared by all sessions: DuckDuckGo's rate limit is per network."""
+    return PhotoLoader(fetch_real_car_photo)
+
+
+def photo_placeholder_html(caption: str) -> str:
+    return (
+        '<div style="aspect-ratio: 3 / 2; width: 100%; border-radius: 0.5rem; '
+        'background: rgba(49, 51, 63, 0.05);"></div>'
+        '<div style="margin: 0.35rem 0 1rem 0; font-size: 0.875rem; color: rgba(49, 51, 63, 0.6); '
+        f'text-align: center;">{html.escape(caption)}</div>'
+    )
+
+
+def photo_key(car: dict) -> tuple[str, str, int]:
+    """(make, model, year) to search for; an unknown model is left out."""
+    return car["make"], "" if car["model"] == UNKNOWN_MODEL else car["model"], int(car["year"])
+
+
+@st.fragment(run_every=PHOTO_REFRESH_S)
+def render_car_photo(car: dict) -> None:
+    """Polls once a second as a fragment; the search and download run in the background."""
+    caption = f"{car['year']} {car_name(car)}"
+    state, photo = photo_loader().get(photo_key(car))
+    if state == READY:
+        st.image(photo, caption=caption, width="stretch")
+    elif state == PENDING:
+        st.markdown(photo_placeholder_html(caption), unsafe_allow_html=True)
+
+
+def init_history() -> None:
+    st.session_state.setdefault(HISTORY_KEY, [])
+
+
+def history_entry(car: dict, price: float, low: float, high: float) -> dict:
+    return {
+        "Make": car["make"],
+        "Model": model_label(car["model"]),
+        "Year": int(car["year"]),
+        "Mileage (km)": int(car["mileage"]),
+        "Power (hp)": int(round(car["hp"])),
+        "Fuel": car["fuel"],
+        "Transmission": car["gear"],
+        "Estimated Price (EUR)": int(round(price)),
+        "Price Range (EUR)": f"{low:,.0f} – {high:,.0f}",
+    }
+
+
+def add_to_history(history: list[dict], entry: dict) -> list[dict]:
+    """Newest first, at most HISTORY_LIMIT entries, no consecutive duplicates."""
+    if history and car_spec(history[0]) == car_spec(entry):
+        return history
+    return [entry, *history][:HISTORY_LIMIT]
+
+
+def car_spec(entry: dict) -> tuple:
+    return tuple(entry[col] for col in HISTORY_SPEC_COLUMNS)
+
+
+def record_prediction(entry: dict) -> None:
+    """Skips the car that was on screen when the history was cleared."""
+    if st.session_state.get(HISTORY_SKIP_KEY) == car_spec(entry):
+        return
+    st.session_state.pop(HISTORY_SKIP_KEY, None)
+    st.session_state[HISTORY_KEY] = add_to_history(st.session_state.get(HISTORY_KEY, []), entry)
+
+
+def clear_history(current_spec: tuple) -> None:
+    """Remembers the car on screen, since every run would otherwise re-add it."""
+    st.session_state[HISTORY_KEY] = []
+    st.session_state[HISTORY_SKIP_KEY] = current_spec
+
+
+HISTORY_COLUMN_CONFIG = {
+    "Year": st.column_config.NumberColumn(format="plain"),
+    "Mileage (km)": st.column_config.NumberColumn(format="localized"),
+    "Power (hp)": st.column_config.NumberColumn(format="plain"),
+    "Estimated Price (EUR)": st.column_config.NumberColumn(format="localized"),
+}
+
+
+def render_history(current: dict) -> None:
+    history = st.session_state.get(HISTORY_KEY, [])
+    st.subheader("Recent estimates")
+    if not history:
+        st.caption("History cleared. Change any detail above to start a new comparison.")
+        return
+    st.caption(
+        f"The last {HISTORY_LIMIT} cars estimated in this session, newest first. "
+        "Change any detail above to add a car to the comparison."
+    )
+    st.dataframe(
+        pd.DataFrame(history, columns=list(history[0])),
+        hide_index=True,
+        width="stretch",
+        column_config=HISTORY_COLUMN_CONFIG,
+    )
+    st.button("Clear History", key="clear_history", on_click=clear_history, args=(car_spec(current),))
+
+
 def model_options(metadata: dict, make: str) -> list[str]:
     """Models of a make, alphabetical, with 'Unknown' (shown as 'Other') last."""
     return sorted(metadata["makes"][make]["models"], key=lambda m: (m == UNKNOWN_MODEL, m.lower()))
@@ -160,10 +249,12 @@ def render_predictor(pipeline, metadata: dict) -> None:
         # Keys include make+model so defaults refresh to the new model's typical values.
         k = f"{make}::{model}"
 
-        year_min, year_max = int(ranges["year"]["min"]), int(ranges["year"]["max"])
         default_year = int(np.clip(REFERENCE_YEAR - 4, info["year_min"], info["year_max"]))
         col_a, col_b = st.columns(2)
-        year = col_a.slider("Registration year", year_min, year_max, default_year, key=f"year::{k}")
+        year = col_a.slider(
+            "Registration year", min_value=MIN_YEAR, max_value=MAX_YEAR, value=default_year,
+            key=f"year::{k}",
+        )
         default_mileage = int(round(TYPICAL_KM_PER_YEAR * max(REFERENCE_YEAR - default_year, 1), -3))
         mileage = col_b.number_input(
             "Mileage (km)", min_value=0, max_value=MAX_MILEAGE, value=default_mileage,
@@ -183,45 +274,45 @@ def render_predictor(pipeline, metadata: dict) -> None:
             "Fuel", options["fuel"], index=options["fuel"].index(fuel_default), key=f"fuel::{k}"
         )
 
-        col_e, col_f = st.columns(2)
+        col_e, _ = st.columns(2)
         gear_default = info["gear_mode"] if info["gear_mode"] in options["gear"] else options["gear"][0]
         gear = col_e.selectbox(
             "Gearbox", options["gear"], index=options["gear"].index(gear_default), key=f"gear::{k}"
         )
-        offer_type = col_f.selectbox(
-            "Listing type", options["offerType"], index=options["offerType"].index("Used"),
-            format_func=lambda o: OFFER_LABELS.get(o, o), key=f"offer::{k}",
-        )
 
     car = {
         "mileage": int(mileage), "make": make, "model": model, "fuel": fuel, "gear": gear,
-        "offerType": offer_type, "hp": float(hp), "year": int(year),
+        "hp": float(hp), "year": int(year),
     }
     price = predict_price(pipeline, car)
     band, mae = band_mae(metadata, price)
+    low, high = max(price - mae, 0), price + mae
+    entry = history_entry(car, price, low, high)
+    record_prediction(entry)
 
     with right:
         st.subheader("Estimated price")
         st.metric("Predicted asking price", euro(price), border=True)
-        low, high = max(price - mae, 0), price + mae
         st.markdown(f"**Likely range:** {euro(low)} – {euro(high)} &nbsp;(± {euro(mae)})")
         st.caption(
             f"± is the model's mean absolute error on held-out test cars priced {BAND_LABELS[band]}. "
-            "Prices reflect German AutoScout24 listings collected in 2021."
+            "Prices reflect Bulgarian mobile.bg listings collected in December 2026."
         )
         for note in input_warnings(car, info):
             st.warning(note)
+
+        render_car_photo(car)
 
         with st.expander("How the model sees this car"):
             engineered = add_features(build_input_frame(car)).iloc[0]
             st.dataframe(
                 pd.DataFrame({
                     "Feature": ["Car age (years)", "Km per year", "Brand tier",
-                                "Electric / hybrid", "Nearly new", "Training listings for this model"],
+                                "Electric / hybrid", "Training listings for this model"],
                     "Value": [
                         f"{engineered['car_age']:.0f}", f"{engineered['km_per_year']:,.0f}",
                         engineered["brand_tier"], "yes" if engineered["is_electrified"] == 1 else "no",
-                        "yes" if engineered["is_nearly_new"] == 1 else "no", f"{info['n_listings']:,}",
+                        f"{info['n_listings']:,}",
                     ],
                 }),
                 hide_index=True,
@@ -229,6 +320,8 @@ def render_predictor(pipeline, metadata: dict) -> None:
             st.caption(
                 "Computed with the same `add_features()` function the training pipeline uses."
             )
+
+    render_history(entry)
 
 
 def render_insights(metadata: dict) -> None:
@@ -253,8 +346,8 @@ def render_insights(metadata: dict) -> None:
         st.markdown(
             "Each dot is one test car. Position shows how much a feature pushed that car's "
             "predicted price up (right) or down (left); colour shows the feature's value. "
-            "**Horsepower** and **car age** matter most, followed by the specific **make and "
-            "model** and **mileage**. A SHAP value of +0.10 means about +10.5% on the price."
+            "**Car age** matters most, followed by **horsepower**, **mileage** and the "
+            "specific **make and model**. A SHAP value of +0.10 means about +10.5% on the price."
         )
     with col_b:
         st.markdown("#### Predicted vs. actual price")
@@ -267,25 +360,29 @@ def render_insights(metadata: dict) -> None:
 
     with st.expander("Limitations"):
         st.markdown(
-            "- Trained on German AutoScout24 listings (2011–2021 registrations), prices as of 2021.\n"
+            f"- Trained on {metadata['n_train']:,} Bulgarian used-car listings from mobile.bg "
+            f"({MIN_YEAR}–{MAX_YEAR} registrations), asking prices as of December 2026.\n"
+            "- Listings were sampled evenly across price brackets, so cheap and expensive cars "
+            "are equally represented; counts are not market shares.\n"
             "- Asking prices, not final sale prices.\n"
-            "- Cars above €200,000, quadricycles and non-cars were excluded during cleaning.\n"
+            "- Cars above €200,000 and quadricycles were excluded during cleaning.\n"
             "- No information on trim, condition, colour, options or accident history."
         )
 
 
 def main() -> None:
-    st.set_page_config(page_title="Used Car Price Predictor", page_icon="🚗", layout="wide")
+    st.set_page_config(page_title="Used Car Price Predictor", layout="wide")
+    init_history()
     st.title("Used car price predictor")
-    st.caption(
-        "XGBoost model trained on ~35,000 German used-car listings. "
-        "Change any input and the estimate updates instantly."
-    )
 
     metadata = load_json(str(METADATA_PATH))
     if metadata.get("input_features") != INPUT_FEATURES:
         st.error("The saved model was trained on different inputs than this app sends. Re-run `python -m src.train`.")
         st.stop()
+    st.caption(
+        f"XGBoost model trained on {metadata['n_train']:,} Bulgarian used-car listings "
+        "(mobile.bg, December 2026). Change any input and the estimate updates instantly."
+    )
     pipeline = load_pipeline()
 
     tab_predict, tab_insights = st.tabs(["Price estimate", "Model insights"])

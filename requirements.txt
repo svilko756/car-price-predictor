@@ -1,9 +1,11 @@
+# What the Streamlit app needs at runtime (Streamlit Community Cloud installs this file).
+# Training, scraping and tests need more: see requirements-dev.txt.
+ddgs==9.16.1  # DuckDuckGo search; the maintained successor of duckduckgo-search
 joblib==1.6.0
-matplotlib==3.11.2
 numpy==2.5.5
 pandas==3.1.2
-pytest==9.2.0
-scikit-learn==1.10.0
-shap==0.54.1
+pillow==13.0.0  # car photos are shrunk to JPEG before they reach the browser
+requests==2.34.2
+scikit-learn==1.10.0  # must match the version the model was saved with
 streamlit==1.68.0
-xgboost==3.4.1
+xgboost==3.4.1  # must match the version the model was saved with

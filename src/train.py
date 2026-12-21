@@ -1,36 +1,4 @@
-"""Stage 3: train, evaluate and explain the price models.
-
-What this script does
----------------------
-1. Loads the cleaned CSV and splits it 80/20 (random_state=42), stratified by price
-   decile so both splits cover cheap and expensive cars in the same proportions.
-2. Builds two end-to-end pipelines from ``src.features.build_preprocessor``:
-       Ridge    : impute -> features -> one-hot / target-encode -> scale -> RidgeCV
-       XGBoost  : impute -> features -> one-hot / target-encode -> XGBRegressor
-   Every learned step (group imputer, encoders, scaler, model) lives inside the
-   pipeline, so it is fitted on X_train only. The test set is touched once, at the end.
-3. Compares the models with 5-fold cross-validation on the training set (this is what
-   picks the "best" model; choosing on test scores would leak), then reports MAE,
-   RMSE and R2 on the untouched test set, in euros.
-4. Explains the XGBoost model with SHAP and saves the plots to images/.
-5. Saves the selected pipeline plus metadata for the Streamlit app.
-
-Why a log1p target
-------------------
-Price is extremely right-skewed (skew 12.5; median EUR 11k, max EUR 200k). Trained
-on raw euros, the squared-error loss is dominated by a few expensive cars, and errors
-are multiplicative in reality (EUR 1,000 off matters more on a EUR 5k car than on a
-EUR 80k one). ``log1p(price)`` has skew 0.6 and turns those relative errors into
-roughly constant ones. ``TransformedTargetRegressor`` applies log1p before fitting and
-expm1 after predicting, so every reported metric is in plain euros.
-(expm1 of a predicted log-mean estimates the median price, slightly below the mean.
-That is a reasonable target for a "fair price" estimate.)
-
-Usage
------
-    python -m src.train                  # full run (about a minute)
-    python -m src.train --skip-cv        # skip cross-validation; select XGBoost
-"""
+"""Stage 3: train, evaluate and explain the price models."""
 
 from __future__ import annotations
 
@@ -57,6 +25,7 @@ from sklearn.model_selection import KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from xgboost import XGBRegressor
 
+from src.cleaning import MAX_YEAR, MIN_YEAR
 from src.config import (
     ACTUAL_VS_PREDICTED_PATH,
     METADATA_PATH,
@@ -73,26 +42,17 @@ TEST_SIZE = 0.20
 CV_FOLDS = 5
 SHAP_SAMPLE_SIZE = 2_000
 
-# Monotonic constraints: the predicted price may never rise when the car gets older
-# or its mileage goes up, all else equal (-1 = non-increasing). Without them, the
-# unconstrained model wobbled the "wrong" way between neighbouring years/mileages,
-# which looks broken in the app's sliders. Measured by 5-fold CV on the training split:
-#   no constraints                      MAE EUR 1,739
-#   age + mileage (chosen)              MAE EUR 1,809  (+4%)
-#   age + mileage + hp                  MAE EUR 1,950  (+12%)
-# hp is left unconstrained: adding it cost three times as much accuracy, and its
-# remaining wobbles mostly occur far outside a model's real hp range (the app warns).
-MONOTONE_CONSTRAINTS = {"car_age": -1, "mileage": -1}
+# Price may never rise with age or mileage, or fall with hp. Costs some CV accuracy
+# (MAE EUR 3,846 -> 4,082) but stops estimates wobbling between neighbouring values.
+MONOTONE_CONSTRAINTS = {"car_age": -1, "mileage": -1, "hp": 1}
 
-# XGBoost settings: many shallow-ish trees with a small learning rate, row and column
-# subsampling and mild regularisation. A solid default for ~35k rows and 25 features;
-# it does not overfit noticeably (CV and test scores agree), so no search is run.
+# Chosen by 5-fold CV on the training split: depth 5 beat 4 and 7 (MAE 3,986 vs 4,016/4,167).
 XGB_PARAMS = dict(
     monotone_constraints=MONOTONE_CONSTRAINTS,
-    n_estimators=1_200,
+    n_estimators=800,
     learning_rate=0.03,
-    max_depth=7,
-    min_child_weight=3,
+    max_depth=5,
+    min_child_weight=5,
     subsample=0.8,
     colsample_bytree=0.8,
     reg_lambda=1.0,
@@ -100,15 +60,11 @@ XGB_PARAMS = dict(
     n_jobs=-1,
     random_state=RANDOM_STATE,
 )
-# Ridge chooses its own regularisation strength by efficient leave-one-out CV on the
-# training data.
 RIDGE_ALPHAS = np.logspace(-3, 3, 25)
 
-# Chart styling (static PNG, light surface).
 INK, INK_MUTED, GRID, SERIES = "#191919", "#666666", "#efefef", "#257de0"
 
 
-# ======================================================================== data
 def load_data() -> tuple[pd.DataFrame, pd.Series]:
     df = pd.read_csv(PROCESSED_DATA_PATH)
     return df[INPUT_FEATURES], df[TARGET]
@@ -122,7 +78,6 @@ def split(X: pd.DataFrame, y: pd.Series):
     )
 
 
-# ======================================================================== models
 def _log_target(pipeline: Pipeline) -> TransformedTargetRegressor:
     """Fit on log1p(price), predict in euros."""
     return TransformedTargetRegressor(regressor=pipeline, func=np.log1p, inverse_func=np.expm1)
@@ -134,7 +89,6 @@ def build_models() -> dict[str, TransformedTargetRegressor]:
     return {"Ridge": _log_target(ridge), "XGBoost": _log_target(xgb)}
 
 
-# ======================================================================== evaluation
 def regression_metrics(y_true, y_pred) -> dict[str, float]:
     """All metrics in euros (or %), on the original price scale."""
     y_true, y_pred = np.asarray(y_true, float), np.asarray(y_pred, float)
@@ -185,18 +139,16 @@ def format_table(results: dict[str, dict], cv: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
-# ======================================================================== SHAP
 PRETTY_NAMES = {
     "car_age": "Car age (years)",
     "km_per_year": "Km per year",
     "mileage": "Mileage (km)",
     "hp": "Horsepower",
     "is_electrified": "Electric / hybrid",
-    "is_nearly_new": "Nearly new (pre-reg., demo, employee)",
     "make": "Make (target-encoded)",
     "make_model": "Make + model (target-encoded)",
 }
-PRETTY_PREFIXES = {"fuel_": "Fuel: ", "gear_": "Gearbox: ", "offerType_": "Offer: ", "brand_tier_": "Tier: "}
+PRETTY_PREFIXES = {"fuel_": "Fuel: ", "gear_": "Gearbox: ", "brand_tier_": "Tier: "}
 
 
 def pretty_name(col: str) -> str:
@@ -210,7 +162,7 @@ def pretty_name(col: str) -> str:
 
 def explain(model: TransformedTargetRegressor, X_test: pd.DataFrame) -> tuple[shap.Explanation, pd.DataFrame]:
     """SHAP values for a random sample of the test set, in log-price units."""
-    pipeline = model.regressor_  # fitted on train only
+    pipeline = model.regressor_
     preprocess, booster = pipeline.named_steps["pre"], pipeline.named_steps["model"]
     sample = X_test.sample(min(SHAP_SAMPLE_SIZE, len(X_test)), random_state=RANDOM_STATE)
     X_enc = preprocess.transform(sample)
@@ -274,13 +226,9 @@ def plot_actual_vs_predicted(y_true: pd.Series, y_pred: np.ndarray, metrics: dic
     plt.close(fig)
 
 
-# ======================================================================== app metadata
 def build_metadata(X_train: pd.DataFrame, y_train: pd.Series, model_name: str, test_metrics: dict,
                    cv_metrics: dict, interval: dict, importance: pd.DataFrame) -> dict:
-    """Everything the Streamlit app needs for inputs, defaults and caveats.
-
-    Computed from the TRAINING split only, so it describes what the model has seen.
-    """
+    """Everything the Streamlit app needs for inputs, defaults and caveats."""
     train = X_train.assign(price=y_train)
     makes: dict[str, dict] = {}
     for (make, model), g in train.groupby(["make", "model"]):
@@ -316,15 +264,14 @@ def build_metadata(X_train: pd.DataFrame, y_train: pd.Series, model_name: str, t
         "options": {
             "fuel": sorted(train["fuel"].dropna().unique().tolist()),
             "gear": sorted(train["gear"].dropna().unique().tolist()),
-            "offerType": sorted(train["offerType"].unique().tolist()),
         },
+        "input_bounds": {"year": {"min": MIN_YEAR, "max": MAX_YEAR}},
         "ranges": {col: rng(col) for col in ("year", "mileage", "hp", "price")},
         "top_features": importance.head(10)[["feature", "label", "mean_abs_shap"]].to_dict("records"),
         "makes": dict(sorted(makes.items())),
     }
 
 
-# ======================================================================== main
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Train and evaluate the car price models.")
     parser.add_argument("--skip-cv", action="store_true", help="skip CV; select XGBoost directly")

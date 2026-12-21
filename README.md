@@ -171,7 +171,14 @@ car-statistics/
 Requires **Python 3.12 or newer** (developed and tested on 3.14.7). On macOS, XGBoost also
 needs the OpenMP runtime: `brew install libomp`.
 
-1. Create a virtual environment and install the pinned dependencies. `requirements-dev.txt`
+1. Clone the repository and go into it:
+
+   ```bash
+   git clone https://github.com/svilko756/car-price-predictor.git
+   cd car-price-predictor
+   ```
+
+2. Create a virtual environment and install the pinned dependencies. `requirements-dev.txt`
    adds what scraping, training and the tests need; `requirements.txt` alone runs the app:
 
    ```bash
@@ -180,7 +187,9 @@ needs the OpenMP runtime: `brew install libomp`.
    pip install -r requirements-dev.txt
    ```
 
-2. Launch the app. The trained model is included in the repository, so this works right away:
+   On Windows, use `python -m venv .venv` and `.venv\Scripts\activate` instead.
+
+3. Launch the app. The trained model is included in the repository, so this works right away:
 
    ```bash
    streamlit run app.py
@@ -188,7 +197,7 @@ needs the OpenMP runtime: `brew install libomp`.
 
    It opens at http://localhost:8501.
 
-3. To rebuild everything from fresh data, scrape the listings (about 10 minutes, 210 polite
+4. To rebuild everything from fresh data, scrape the listings (about 10 minutes, 210 polite
    requests), then clean and train:
 
    ```bash
@@ -201,7 +210,8 @@ needs the OpenMP runtime: `brew install libomp`.
    interrupted run. Training takes under a minute and overwrites the model, plots and
    metrics. A new scrape gives different listings, so the numbers above will change.
 
-4. Run the tests with `pytest -v`.
+5. Run the tests with `pytest -v`. Two tests need the scraped
+   CSV files, which are not in the repository, so they are skipped after a fresh clone.
 
 ## Deploying to Streamlit Community Cloud
 
